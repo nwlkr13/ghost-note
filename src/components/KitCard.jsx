@@ -8,6 +8,7 @@ import { previewSrc } from "../data/previews.js";
 import { canUseWebGL } from "../three/webgl.js";
 
 const KitViewer = lazy(() => import("./KitViewer.jsx"));
+const PlayDeck = lazy(() => import("./PlayDeck.jsx"));
 
 export default function KitCard({ kit, selected, onSelect, onClose, index }) {
   return (
@@ -79,6 +80,14 @@ export default function KitCard({ kit, selected, onSelect, onClose, index }) {
           ))}
         </div>
       </div>
+
+      {selected && (
+        <div onClick={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
+          <Suspense fallback={<div style={styles.viewerFallback}>LOADING</div>}>
+            <PlayDeck kit={kit} />
+          </Suspense>
+        </div>
+      )}
 
       {selected && <KitModal kit={kit} onClose={onClose} />}
     </div>

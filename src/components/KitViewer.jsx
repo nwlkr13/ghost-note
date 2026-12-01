@@ -1,4 +1,4 @@
-import { Component, useLayoutEffect, useMemo } from "react";
+import { Component, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { Canvas, useThree } from "@react-three/fiber";
 import { ContactShadows, OrbitControls, useTexture } from "@react-three/drei";
 import * as THREE from "three";
@@ -152,6 +152,79 @@ function Cove() {
   );
 }
 
+function nudge(node) {
+  const base = node.userData.restScale || node.scale.x || 1;
+  node.userData.restScale = base;
+  node.scale.setScalar(base * 1.045);
+  const cymbal = node.userData.play && ["hat", "crash", "ride"].includes(node.userData.play.kind);
+  const restZ = node.userData.restZ ?? node.rotation.z;
+  node.userData.restZ = restZ;
+  if (cymbal) node.rotation.z = restZ + 0.14;
+  window.setTimeout(() => {
+    node.scale.setScalar(base);
+    if (cymbal) node.rotation.z = restZ;
+  }, 90);
+}
+
+function PlaySurface({ object, kit }) {
+  const { camera, gl, scene } = useThree();
+  const kitRef = useRef(kit);
+  kitRef.current = kit;
+  useEffect(() => {
+    let unsub = () => {};
+    let dead = false;
+    import("../audio/engine.js").then((mod) => {
+      if (dead) return;
+      unsub = mod.onPulse((play) => {
+        if (play.choked) return;
+        object.traverse((node) => {
+          const data = node.userData.play;
+          if (!data) return;
+          const same = data.key === play.key || (play.kind === "hat" && data.kind === "hat" && play.kind === "hat");
+          if (same) nudge(node);
+        });
+      });
+    });
+    const ray = new THREE.Raycaster();
+    const ndc = new THREE.Vector2();
+    let down = null;
+    const onDown = (event) => {
+      down = { x: event.clientX, y: event.clientY };
+    };
+    const onUp = (event) => {
+      if (!down) return;
+      const moved = Math.hypot(event.clientX - down.x, event.clientY - down.y);
+      down = null;
+      if (moved > 8) return;
+      const rect = gl.domElement.getBoundingClientRect();
+      ndc.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      ndc.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+      ray.setFromCamera(ndc, camera);
+      const hits = ray.intersectObjects(scene.children, true);
+      for (const hit of hits) {
+        let node = hit.object;
+        while (node) {
+          if (node.userData && node.userData.play) {
+            const velocity = event.shiftKey ? 1 : 0.76 + Math.random() * 0.22;
+            import("../audio/engine.js").then((mod) => mod.trigger(kitRef.current, node.userData.play, velocity));
+            return;
+          }
+          node = node.parent;
+        }
+      }
+    };
+    gl.domElement.addEventListener("pointerdown", onDown);
+    gl.domElement.addEventListener("pointerup", onUp);
+    return () => {
+      dead = true;
+      unsub();
+      gl.domElement.removeEventListener("pointerdown", onDown);
+      gl.domElement.removeEventListener("pointerup", onUp);
+    };
+  }, [object, camera, gl, scene]);
+  return null;
+}
+
 function Stage({ kit, spin, close = false }) {
   const wood = useTexture(woodTextureUrls);
   const object = useMemo(() => {
@@ -171,6 +244,7 @@ function Stage({ kit, spin, close = false }) {
         autoRotateSpeed={spin ? 10 : 1.1}
         enableDamping
       />
+      <PlaySurface object={object} kit={kit} />
       <Fit object={object} close={close} />
     </>
   );

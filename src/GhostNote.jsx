@@ -179,6 +179,10 @@ const css = `
     border-color: #333 !important;
     color: #888 !important;
   }
+  .gn-btn:focus-visible, .gn-input:focus-visible {
+    outline: 1px solid #c0392b;
+    outline-offset: 2px;
+  }
   * { box-sizing: border-box; }
   ::-webkit-scrollbar { width: 4px; }
   ::-webkit-scrollbar-track { background: #0a0a0a; }

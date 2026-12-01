@@ -223,7 +223,7 @@ function addRing(group, radius, y, material, tube = 0.07) {
   group.add(mesh);
 }
 
-function makeDrum(piece, build) {
+function makeDrum(piece, build, playKey) {
   const local = {
     ...build,
     shell: piece.shell || build.shell,
@@ -235,6 +235,12 @@ function makeDrum(piece, build) {
   const depth = piece.depth;
   const group = new THREE.Group();
   group.name = piece.role;
+  group.userData.play = {
+    key: playKey,
+    kind: piece.role === "rack" || piece.role === "floor" ? "tom" : piece.role,
+    diameter: piece.diameter,
+    depth: piece.depth,
+  };
 
   if (local.lug === "chassis") {
     const shell = new THREE.Mesh(shellGeometry(radius * 0.9, depth * 0.7, "sharp"), shellMaterial(local, piece));
@@ -300,8 +306,9 @@ function cymbalGeometry(diameter) {
   return new THREE.LatheGeometry(pts, 80);
 }
 
-function cymbalMesh(diameter, finish) {
+function cymbalMesh(diameter, finish, play) {
   const mesh = new THREE.Mesh(cymbalGeometry(diameter), cymbalMaterial(finish));
+  mesh.userData.play = play;
   mesh.castShadow = true;
   return mesh;
 }
@@ -311,14 +318,15 @@ function placeCymbals(group, spec, hardware, spread = 16, finish = "traditional"
   const metal = metalMaterial(hardware, 0.16);
   const felt = feltMaterial();
   const stands = [];
-  if (spec.hat) stands.push({ x: -spread, z: spread * 0.55, sizes: [spec.hat, spec.hat], gap: 1.15, h: 20, hat: true });
-  if (spec.crash) stands.push({ x: -spread * 1.02, z: spread * 0.05, sizes: [spec.crash], h: 28, tilt: 0.55 });
-  if (spec.ride) stands.push({ x: spread, z: -spread * 0.28, sizes: [spec.ride], h: 24, tilt: 0.12 });
+  if (spec.hat) stands.push({ role: "hat", x: -spread, z: spread * 0.55, sizes: [spec.hat, spec.hat], gap: 1.15, h: 20, hat: true });
+  if (spec.crash) stands.push({ role: "crash", x: -spread * 1.02, z: spread * 0.05, sizes: [spec.crash], h: 28, tilt: 0.55 });
+  if (spec.ride) stands.push({ role: "ride", x: spread, z: -spread * 0.28, sizes: [spec.ride], h: 24, tilt: 0.12 });
   stands.forEach((standSpec) => {
     const stand = makeStand(standSpec.h, 7.5, metal);
     stand.position.set(standSpec.x, 0, standSpec.z);
     standSpec.sizes.forEach((size, i) => {
-      const cymbal = cymbalMesh(size, finish);
+      const play = { key: standSpec.role, kind: standSpec.role, diameter: size };
+      const cymbal = cymbalMesh(size, finish, play);
       cymbal.position.y = standSpec.h - i * (standSpec.gap || 0);
       cymbal.rotation.x = -(standSpec.tilt || 0);
       stand.add(cymbal);
@@ -363,7 +371,7 @@ export function createKitObject(kit) {
 
   if (build.kind === "snare") {
     const piece = build.pieces[0];
-    const drum = makeDrum(piece, build);
+    const drum = makeDrum(piece, build, "snare");
     drum.userData.depth = piece.depth;
     const standMetal = metalMaterial(build.hoopMetal || build.hardware || "chrome", 0.16);
     const stand = makeStand(16, 8, standMetal);
@@ -379,7 +387,7 @@ export function createKitObject(kit) {
   const snare = build.pieces.find((p) => p.role === "snare");
   const bassRadius = bass.diameter / 2;
 
-  const drum = makeDrum(bass, build);
+  const drum = makeDrum(bass, build, "bass");
   drum.userData.depth = bass.depth;
   drum.rotation.x = Math.PI / 2;
   drum.position.set(0, bassRadius + 0.6, 0);
@@ -398,7 +406,7 @@ export function createKitObject(kit) {
 
   const tomBase = bassRadius * 2 + 0.6;
   racks.forEach((piece, i) => {
-    const tom = makeDrum(piece, build);
+    const tom = makeDrum(piece, build, `tom-${i}`);
     tom.userData.depth = piece.depth;
     const spread = racks.length === 1 ? -bass.diameter * 0.08 : (i === 0 ? -1 : 1) * bass.diameter * 0.2;
     placeDrum(root, tom, spread, tomBase, -1.2);
@@ -419,7 +427,7 @@ export function createKitObject(kit) {
   });
 
   floors.forEach((piece, i) => {
-    const tom = makeDrum(piece, build);
+    const tom = makeDrum(piece, build, `tom-${racks.length + i}`);
     tom.userData.depth = piece.depth;
     const side = floors.length === 1 || i === floors.length - 1 ? 1 : -1;
     const x = side * (bassRadius + piece.diameter / 2 + 2.2);
@@ -452,7 +460,7 @@ export function createKitObject(kit) {
   });
 
   if (snare) {
-    const snareDrum = makeDrum(snare, build);
+    const snareDrum = makeDrum(snare, build, "snare");
     snareDrum.userData.depth = snare.depth;
     const sx = -(bassRadius + 2);
     const sz = bassRadius + 8;
