@@ -10,7 +10,7 @@ export default function ShotPage({ id }) {
   return (
     <div style={{ background: "#0a0a0a", height: "100vh", width: "100vw" }}>
       <Suspense fallback={null}>
-        <KitViewer kit={kit} fill spin={params.get("spin") === "1"} />
+        <KitViewer kit={kit} fill spin={params.get("spin") === "1"} close={params.get("close") === "1"} />
       </Suspense>
     </div>
   );

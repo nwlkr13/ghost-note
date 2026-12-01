@@ -68,7 +68,7 @@ function Studio() {
   );
 }
 
-function Fit({ object }) {
+function Fit({ object, close = false }) {
   const camera = useThree((s) => s.camera);
   const controls = useThree((s) => s.controls);
   const size = useThree((s) => s.size);
@@ -80,7 +80,7 @@ function Fit({ object }) {
     const dims = box.getSize(new THREE.Vector3());
     const maxDim = Math.max(dims.x, dims.y, dims.z, 6);
     const fov = (camera.fov * Math.PI) / 180;
-    const dist = ((maxDim / 2) / Math.tan(fov / 2)) * 1.12;
+    const dist = ((maxDim / 2) / Math.tan(fov / 2)) * (close ? 0.38 : 1.12);
     camera.position.set(center.x + dist * 0.78, center.y + dist * 0.36, center.z + dist * 0.82);
     camera.near = Math.max(0.05, dist / 80);
     camera.far = dist * 12;
@@ -88,15 +88,71 @@ function Fit({ object }) {
     camera.lookAt(center);
     if (controls) {
       controls.target.copy(center);
-      controls.minDistance = maxDim * 0.45;
-      controls.maxDistance = maxDim * 3.2;
+      controls.minDistance = maxDim * (close ? 0.12 : 0.45);
+      controls.maxDistance = maxDim * (close ? 2.2 : 3.2);
       controls.update();
     }
-  }, [object, camera, controls, size.width, size.height]);
+  }, [object, camera, controls, size.width, size.height, close]);
   return null;
 }
 
-function Stage({ kit, spin }) {
+let studioFloorMap = null;
+function floorTexture() {
+  if (studioFloorMap) return studioFloorMap;
+  const size = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  const img = ctx.createImageData(size, size);
+  const data = img.data;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      let n = Math.imul(x, 374761393) + Math.imul(y, 668265263);
+      n = Math.imul(n ^ (n >>> 13), 1274126177);
+      const h = ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+      const v = 226 + Math.floor((h - 0.5) * 18);
+      const i = (y * size + x) * 4;
+      data[i] = data[i + 1] = data[i + 2] = v;
+      data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(8, 8);
+  tex.anisotropy = 4;
+  studioFloorMap = tex;
+  return tex;
+}
+
+function Cove() {
+  const floor = floorTexture();
+  const wall = { roughness: 0.96, metalness: 0 };
+  return (
+    <group>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} receiveShadow>
+        <planeGeometry args={[220, 220]} />
+        <meshStandardMaterial color="#161616" map={floor} roughness={0.94} metalness={0} />
+      </mesh>
+      <mesh position={[4, 58, -46]} receiveShadow>
+        <planeGeometry args={[210, 140]} />
+        <meshStandardMaterial color="#1a1a1a" {...wall} />
+      </mesh>
+      <mesh position={[-52, 58, -6]} rotation={[0, Math.PI / 2, 0]} receiveShadow>
+        <planeGeometry args={[110, 140]} />
+        <meshStandardMaterial color="#161616" {...wall} />
+      </mesh>
+      <mesh position={[64, 58, -36]} rotation={[0, -Math.PI / 2, 0]} receiveShadow>
+        <planeGeometry args={[42, 140]} />
+        <meshStandardMaterial color="#1c1c1c" {...wall} />
+      </mesh>
+    </group>
+  );
+}
+
+function Stage({ kit, spin, close = false }) {
   const wood = useTexture(woodTextureUrls);
   const object = useMemo(() => {
     registerWoodMaps(wood);
@@ -106,10 +162,7 @@ function Stage({ kit, spin }) {
     <>
       <Studio />
       <primitive object={object} />
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} receiveShadow>
-        <planeGeometry args={[160, 160]} />
-        <meshStandardMaterial color="#070707" roughness={1} metalness={0} />
-      </mesh>
+      <Cove />
       <ContactShadows position={[0, 0.02, 0]} opacity={0.5} scale={90} blur={2.5} far={22} resolution={512} color="#000000" />
       <OrbitControls
         makeDefault
@@ -118,12 +171,12 @@ function Stage({ kit, spin }) {
         autoRotateSpeed={spin ? 10 : 1.1}
         enableDamping
       />
-      <Fit object={object} />
+      <Fit object={object} close={close} />
     </>
   );
 }
 
-export default function KitViewer({ kit, fill = false, spin = false }) {
+export default function KitViewer({ kit, fill = false, spin = false, close = false }) {
   const fallback = kit.illustration ? (
     <img
       src={kit.illustration}
@@ -150,7 +203,7 @@ export default function KitViewer({ kit, fill = false, spin = false }) {
           }}
         >
           <color attach="background" args={["#0a0a0a"]} />
-          <Stage kit={kit} spin={spin} />
+          <Stage kit={kit} spin={spin} close={close} />
         </Canvas>
         <div style={styles.hint}>
           DRAG TO ROTATE

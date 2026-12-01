@@ -34,6 +34,132 @@ function makeCanvas(w, h, draw) {
   return canvas;
 }
 
+function fade(t) {
+  return t * t * t * (t * (t * 6 - 15) + 10);
+}
+
+function hash2(ix, iy) {
+  let n = Math.imul(ix, 374761393) + Math.imul(iy, 668265263);
+  n = Math.imul(n ^ (n >>> 13), 1274126177);
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+}
+
+function vnoise(x, y, px, py) {
+  const x0 = Math.floor(x);
+  const y0 = Math.floor(y);
+  const fx = fade(x - x0);
+  const fy = fade(y - y0);
+  const mod = (n, p) => ((n % p) + p) % p;
+  const h = (ix, iy) => hash2(mod(ix, px), mod(iy, py));
+  const v00 = h(x0, y0);
+  const v10 = h(x0 + 1, y0);
+  const v01 = h(x0, y0 + 1);
+  const v11 = h(x0 + 1, y0 + 1);
+  return v00 + (v10 - v00) * fx + (v01 - v00) * fy + (v00 - v10 - v01 + v11) * fx * fy;
+}
+
+function fbm(x, y, px, py, octaves) {
+  let amp = 0.5;
+  let sum = 0;
+  let norm = 0;
+  let fx = x;
+  let fy = y;
+  let ppx = px;
+  let ppy = py;
+  for (let i = 0; i < octaves; i++) {
+    sum += amp * vnoise(fx, fy, ppx, ppy);
+    norm += amp;
+    amp *= 0.5;
+    fx *= 2;
+    fy *= 2;
+    ppx *= 2;
+    ppy *= 2;
+  }
+  return sum / norm;
+}
+
+function fbmUV(u, v, freq, octaves) {
+  return fbm(u * freq, v * freq, freq, freq, octaves);
+}
+
+function smoothstep(e0, e1, x) {
+  const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0 || 1)));
+  return t * t * (3 - 2 * t);
+}
+
+function paintCanvas(size, paint) {
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  const img = ctx.createImageData(size, size);
+  paint(img.data, size);
+  ctx.putImageData(img, 0, 0);
+  return canvas;
+}
+
+function cloneRepeat(tex, repeat) {
+  const map = tex.clone();
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(repeat[0], repeat[1]);
+  map.anisotropy = Math.max(tex.anisotropy || 1, 8);
+  map.needsUpdate = true;
+  return map;
+}
+
+function shellTileRepeat(piece, tileInches) {
+  const diameter = piece.diameter || 14;
+  const depth = Math.max(piece.depth || tileInches, 0.5);
+  return [(Math.PI * diameter) / tileInches, depth / tileInches];
+}
+
+const WRAP = new Set(["oyster-black-pearl", "copper-mist", "finishply-dark"]);
+
+function attachWrapSeam(material, diameter) {
+  const width = 0.25 / (Math.PI * Math.max(diameter || 14, 1));
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uSeamWidth = { value: width };
+    shader.vertexShader = `#define USE_UV\n${shader.vertexShader}`;
+    shader.fragmentShader = `#define USE_UV\nuniform float uSeamWidth;\n${shader.fragmentShader}`;
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <map_fragment>",
+      `#include <map_fragment>
+      {
+        float seamDx = abs(vUv.x - 0.04);
+        seamDx = min(seamDx, 1.0 - seamDx);
+        float lip = smoothstep(uSeamWidth * 2.8, uSeamWidth * 1.1, seamDx);
+        float line = smoothstep(uSeamWidth * 1.15, uSeamWidth * 0.3, seamDx);
+        diffuseColor.rgb += vec3(0.2, 0.2, 0.21) * lip * (1.0 - line);
+        diffuseColor.rgb *= mix(1.0, 0.1, line);
+      }`
+    );
+  };
+}
+
+function attachRainforest(material) {
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = `#define USE_UV\n${shader.vertexShader}`;
+    shader.fragmentShader = `#define USE_UV\n${shader.fragmentShader}`;
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <map_fragment>",
+      `#include <map_fragment>
+      {
+        float edge = smoothstep(0.0, 0.3, vUv.y) * smoothstep(1.0, 0.7, vUv.y);
+        float dx = abs(vUv.x - 0.25);
+        dx = min(dx, 1.0 - dx);
+        float pool = exp(-dx * dx * 34.0);
+        vec3 dark = vec3(0.045, 0.1, 0.055);
+        vec3 mid = vec3(0.46, 0.64, 0.2);
+        vec3 bright = vec3(0.9, 1.02, 0.4);
+        vec3 burst = mix(dark, mid, edge);
+        burst = mix(burst, bright, pool * edge);
+        diffuseColor.rgb *= burst;
+      }`
+    );
+  };
+}
+
 function normalFromHeight(source, strength) {
   const w = source.width;
   const h = source.height;
@@ -96,7 +222,9 @@ export function registerWoodMaps(textures) {
     tex.anisotropy = 8;
     tex.needsUpdate = true;
   });
-  cache.clear();
+  for (const key of cache.keys()) {
+    if (!String(key).startsWith("proc:")) cache.delete(key);
+  }
 }
 
 const WOOD = new Set([
@@ -119,79 +247,126 @@ const species = {
   "ply-gloss": { color: "#8d5344", roughness: 0.28, clearcoat: 0.8 },
 };
 
+function sampleWrap(finish, u, v, x, y) {
+  if (finish === "oyster-black-pearl") {
+    const f = 5;
+    const q1 = fbmUV(u, v, f, 4);
+    const q2 = fbmUV(u + 0.37, v + 0.13, f, 4);
+    const wu = u + (q1 - 0.5) * 0.18;
+    const wv = v + (q2 - 0.5) * 0.18;
+    const r1 = fbmUV(wu, wv, f, 3);
+    const r2 = fbmUV(wu + 0.19, wv + 0.47, f, 3);
+    const pu = wu + (r1 - 0.5) * 0.12;
+    const pv = wv + (r2 - 0.5) * 0.12;
+    const n = fbmUV(pu, pv, f * 2, 4);
+    const ridged = 1 - Math.abs(n * 2 - 1);
+    const patch = smoothstep(0.58, 0.76, n);
+    const vein = smoothstep(0.88, 0.98, ridged);
+    let light = Math.min(1, patch * 0.95 + vein * 0.8);
+    const flake = fbmUV(u + 0.1, v + 0.3, 18, 2);
+    const speck = flake > 0.78 ? (flake - 0.78) / 0.22 : 0;
+    const glitter = hash2(x, y) > 0.997 ? 0.55 : 0;
+    light = Math.min(1, light + speck * 0.2 * (0.4 + light) + glitter * (0.3 + 0.5 * light));
+    const tint = fbmUV(u + 0.2, v + 0.8, 5, 2);
+    const cool = smoothstep(0.48, 0.82, tint);
+    const warm = smoothstep(0.52, 0.18, tint);
+    return {
+      r: 8 + light * (214 + warm * 22 - cool * 10),
+      g: 8 + light * (216 + warm * 4 - cool * 2),
+      b: 10 + light * (222 + cool * 16 - warm * 12),
+      bump: speck * 0.85 + glitter * 0.45,
+      thick: n,
+    };
+  }
+  if (finish === "copper-mist") {
+    const m = fbmUV(u, v, 4, 3);
+    const flake = fbmUV(u + 0.2, v + 0.4, 26, 2);
+    const micro = hash2(x, y);
+    const base = 0.94 + (m - 0.5) * 0.07;
+    const spark = flake > 0.55 ? (flake - 0.55) / 0.45 : 0;
+    const glint = micro > 0.955 ? (micro - 0.955) / 0.045 : 0;
+    return {
+      r: 168 * base + spark * 78 + glint * 64,
+      g: 84 * base + spark * 46 + glint * 36,
+      b: 46 * base + spark * 22 + glint * 16,
+      bump: spark * 0.75 + glint * 0.35,
+      thick: 0,
+    };
+  }
+  const n = fbmUV(u, v, 3, 2);
+  const base = 11 + (n - 0.5) * 5;
+  const h = hash2(x, y);
+  let r = base;
+  let g = base;
+  let b = base + 1;
+  let bump = 0;
+  if (h > 0.9972) {
+    const s = 150 + ((h - 0.9972) / 0.0028) * 90;
+    r = g = b = s;
+    bump = 1;
+  } else if (h > 0.988) {
+    const s = 22 + ((h - 0.988) / 0.0092) * 18;
+    r = g = b = s;
+    bump = 0.22;
+  }
+  return { r, g, b, bump, thick: 0 };
+}
+
 function proceduralFinish(finish) {
   if (cache.has(`proc:${finish}`)) return cache.get(`proc:${finish}`);
-  const size = 512;
-  const height = makeCanvas(size, size, (ctx) => {
-    ctx.fillStyle = "#808080";
-    ctx.fillRect(0, 0, size, size);
-    if (finish === "oyster-black-pearl") {
-      ctx.fillStyle = "#141414";
-      ctx.fillRect(0, 0, size, size);
-      for (let i = 0; i < 70; i++) {
-        ctx.strokeStyle = `rgba(${180 + (i % 3) * 20},${180 + (i % 5) * 10},${190 + (i % 4) * 12},${0.35 + (i % 4) * 0.12})`;
-        ctx.lineWidth = i % 6 === 0 ? 3 : 1.1;
-        const y = (i * 29) % size;
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.bezierCurveTo(80, y - 50, 200, y + 70, 320, y - 20);
-        ctx.bezierCurveTo(400, y - 55, 460, y + 30, size, y + 6);
-        ctx.stroke();
-      }
-    } else if (finish === "copper-mist") {
-      const g = ctx.createLinearGradient(0, 0, 0, size);
-      g.addColorStop(0, "#e7b07a");
-      g.addColorStop(0.45, "#b56a3c");
-      g.addColorStop(1, "#6a3418");
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, size, size);
-      for (let i = 0; i < 420; i++) {
-        const x = (i * 47) % size;
-        const y = (i * 83) % size;
-        const r = i % 7 === 0 ? 2.2 : 0.7;
-        ctx.fillStyle = `rgba(255,236,210,${i % 3 === 0 ? 0.9 : 0.45})`;
-        ctx.beginPath();
-        ctx.arc(x, y, r, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    } else if (finish === "finishply-dark") {
-      ctx.fillStyle = "#12121a";
-      ctx.fillRect(0, 0, size, size);
-      for (let i = 0; i < 500; i++) {
-        ctx.fillStyle = "rgba(230,230,255,0.9)";
-        ctx.beginPath();
-        ctx.arc((i * 47) % size, (i * 91) % size, i % 8 === 0 ? 1.6 : 0.45, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    } else if (finish === "rainforest") {
-      const g = ctx.createRadialGradient(size / 2, size / 2, 20, size / 2, size / 2, size * 0.55);
-      g.addColorStop(0, "#d5f0cf");
-      g.addColorStop(0.35, "#3d7a52");
-      g.addColorStop(0.72, "#14382a");
-      g.addColorStop(1, "#07110e");
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, size, size);
-      ctx.strokeStyle = "rgba(8,20,12,0.45)";
-      for (let i = 0; i < 40; i++) {
-        const x = (i / 40) * size;
-        ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.bezierCurveTo(x + 8, 160, x - 6, 320, x + 3, size);
-        ctx.stroke();
+  const size = 1024;
+  const bump = paintCanvas(size, () => {});
+  const color = paintCanvas(size, (data) => {
+    const bumps = bump.getContext("2d").getImageData(0, 0, size, size);
+    const bv = bumps.data;
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const sample = sampleWrap(finish, x / size, y / size, x, y);
+        const i = (y * size + x) * 4;
+        data[i] = Math.max(0, Math.min(255, sample.r));
+        data[i + 1] = Math.max(0, Math.min(255, sample.g));
+        data[i + 2] = Math.max(0, Math.min(255, sample.b));
+        data[i + 3] = 255;
+        const h = Math.max(0, Math.min(255, 128 + sample.bump * 96));
+        bv[i] = bv[i + 1] = bv[i + 2] = h;
+        bv[i + 3] = 255;
+        if (finish === "oyster-black-pearl") {
+          const t = Math.max(0, Math.min(255, sample.thick * 255));
+          bv[i] = h;
+          bv[i + 1] = t;
+        }
       }
     }
+    bump.getContext("2d").putImageData(bumps, 0, 0);
   });
-  const color = canvasTexture(height, { repeat: finish === "rainforest" ? [1, 1] : [2, 1] });
-  const normal = canvasTexture(normalFromHeight(height, finish === "copper-mist" ? 3.2 : 2.4), {
-    srgb: false,
-    repeat: color.repeat.toArray(),
-  });
-  const rough = canvasTexture(makeCanvas(size, size, (ctx) => {
-    ctx.fillStyle = finish === "natural-satin" ? "#9a9a9a" : "#5a5a5a";
-    ctx.fillRect(0, 0, size, size);
-    ctx.drawImage(height, 0, 0);
-  }), { srgb: false, repeat: color.repeat.toArray() });
-  const pack = { map: color, normalMap: normal, roughnessMap: rough };
+  const tile = finish === "oyster-black-pearl" ? 3 : finish === "copper-mist" ? 2.5 : 2;
+  const normalStrength = finish === "oyster-black-pearl" ? 1.7 : finish === "finishply-dark" ? 2.1 : 2.5;
+  let thicknessMap = null;
+  if (finish === "oyster-black-pearl") {
+    const thick = paintCanvas(size, (data) => {
+      const src = bump.getContext("2d").getImageData(0, 0, size, size).data;
+      for (let i = 0; i < data.length; i += 4) {
+        data[i] = data[i + 1] = data[i + 2] = src[i + 1];
+        data[i + 3] = 255;
+      }
+    });
+    thicknessMap = canvasTexture(thick, { srgb: false, repeat: [1, 1] });
+  }
+  const pack = {
+    tile,
+    map: canvasTexture(color, { repeat: [1, 1] }),
+    normalMap: canvasTexture(normalFromHeight(bump, normalStrength), { srgb: false, repeat: [1, 1] }),
+    roughnessMap: canvasTexture(paintCanvas(size, (data) => {
+      const src = color.getContext("2d").getImageData(0, 0, size, size).data;
+      for (let i = 0; i < data.length; i += 4) {
+        const light = src[i] * 0.3 + src[i + 1] * 0.59 + src[i + 2] * 0.11;
+        const rough = finish === "finishply-dark" ? (light > 40 ? 188 : 236) : 236 - light * 0.1;
+        data[i] = data[i + 1] = data[i + 2] = Math.max(0, Math.min(255, rough));
+        data[i + 3] = 255;
+      }
+    }), { srgb: false, repeat: [1, 1] }),
+    thicknessMap,
+  };
   cache.set(`proc:${finish}`, pack);
   return pack;
 }
@@ -235,7 +410,12 @@ export function metalMaterial(kind = "chrome", roughness = 0.16) {
 export function shellMaterial(build, piece) {
   const finish = piece.finish || build.finish;
   const shell = piece.shell || build.shell;
-  const key = `shell:${shell}:${finish}:${wood.color ? 1 : 0}`;
+  const diameter = piece.diameter || 14;
+  const depth = piece.depth || 8;
+  const sized = WOOD.has(finish) || finish === "rainforest" || WRAP.has(finish);
+  const key = sized
+    ? `shell:${shell}:${finish}:${diameter}x${depth}:${wood.color ? 1 : 0}`
+    : `shell:${shell}:${finish}:${wood.color ? 1 : 0}`;
   if (cache.has(key)) return cache.get(key);
   if (finish === "chrome" || finish === "chrome-over-brass" || shell === "steel") {
     const mat = metalMaterial("chrome", finish === "chrome-over-brass" ? 0.18 : 0.1);
@@ -252,14 +432,33 @@ export function shellMaterial(build, piece) {
     cache.set(key, mat);
     return mat;
   }
+  if (finish === "rainforest" && wood.color) {
+    const repeat = shellTileRepeat(piece, 8);
+    const mat = new THREE.MeshPhysicalMaterial({
+      color: "#ffffff",
+      map: cloneRepeat(wood.color, repeat),
+      normalMap: cloneRepeat(wood.normal, repeat),
+      normalScale: new THREE.Vector2(0.65, 0.65),
+      roughnessMap: cloneRepeat(wood.rough, repeat),
+      roughness: 0.34,
+      metalness: 0.02,
+      clearcoat: 0.84,
+      clearcoatRoughness: 0.12,
+      envMapIntensity: 0.72,
+    });
+    attachRainforest(mat);
+    cache.set(key, mat);
+    return mat;
+  }
   if (WOOD.has(finish) && wood.color) {
     const spec = species[finish];
+    const repeat = shellTileRepeat(piece, 8);
     const mat = new THREE.MeshPhysicalMaterial({
       color: spec.color,
-      map: wood.color,
-      normalMap: wood.normal,
+      map: cloneRepeat(wood.color, repeat),
+      normalMap: cloneRepeat(wood.normal, repeat),
       normalScale: new THREE.Vector2(0.7, 0.7),
-      roughnessMap: wood.rough,
+      roughnessMap: cloneRepeat(wood.rough, repeat),
       roughness: spec.roughness,
       metalness: 0.02,
       clearcoat: spec.clearcoat,
@@ -270,18 +469,73 @@ export function shellMaterial(build, piece) {
     return mat;
   }
   const maps = proceduralFinish(finish);
-  const lacquer = finish !== "natural-satin";
+  const repeat = shellTileRepeat(piece, maps.tile || 3);
+  const map = cloneRepeat(maps.map, repeat);
+  const normalMap = cloneRepeat(maps.normalMap, repeat);
+  const roughnessMap = cloneRepeat(maps.roughnessMap, repeat);
+  if (finish === "oyster-black-pearl") {
+    const mat = new THREE.MeshPhysicalMaterial({
+      color: "#ffffff",
+      map,
+      normalMap,
+      normalScale: new THREE.Vector2(0.32, 0.32),
+      roughnessMap,
+      roughness: 0.22,
+      metalness: 0.12,
+      clearcoat: 1,
+      clearcoatRoughness: 0.08,
+      iridescence: 0.5,
+      iridescenceIOR: 1.2,
+      iridescenceThicknessRange: [80, 400],
+      iridescenceThicknessMap: maps.thicknessMap ? cloneRepeat(maps.thicknessMap, repeat) : null,
+      envMapIntensity: 1.05,
+    });
+    attachWrapSeam(mat, diameter);
+    cache.set(key, mat);
+    return mat;
+  }
+  if (finish === "copper-mist") {
+    const mat = new THREE.MeshPhysicalMaterial({
+      color: "#ffffff",
+      map,
+      normalMap,
+      normalScale: new THREE.Vector2(0.4, 0.4),
+      roughnessMap,
+      roughness: 0.3,
+      metalness: 0.46,
+      clearcoat: 0.94,
+      clearcoatRoughness: 0.1,
+      envMapIntensity: 1,
+    });
+    attachWrapSeam(mat, diameter);
+    cache.set(key, mat);
+    return mat;
+  }
+  if (finish === "finishply-dark") {
+    const mat = new THREE.MeshPhysicalMaterial({
+      color: "#ffffff",
+      map,
+      normalMap,
+      normalScale: new THREE.Vector2(0.22, 0.22),
+      roughnessMap,
+      roughness: 0.2,
+      metalness: 0.08,
+      clearcoat: 0.96,
+      clearcoatRoughness: 0.06,
+      envMapIntensity: 0.88,
+    });
+    attachWrapSeam(mat, diameter);
+    cache.set(key, mat);
+    return mat;
+  }
   const mat = new THREE.MeshPhysicalMaterial({
-    map: maps.map,
-    normalMap: maps.normalMap,
-    normalScale: new THREE.Vector2(finish === "oyster-black-pearl" ? 0.55 : 0.8, finish === "oyster-black-pearl" ? 0.55 : 0.8),
-    roughnessMap: maps.roughnessMap,
     color: "#ffffff",
-    roughness: finish === "copper-mist" ? 0.32 : 0.28,
-    metalness: finish === "copper-mist" ? 0.42 : finish === "oyster-black-pearl" ? 0.22 : 0.04,
-    clearcoat: lacquer ? 0.8 : 0.1,
-    clearcoatRoughness: 0.14,
-    envMapIntensity: 0.9,
+    map,
+    normalMap,
+    roughnessMap,
+    roughness: 0.34,
+    metalness: 0.04,
+    clearcoat: 0.4,
   });
   cache.set(key, mat);
   return mat;

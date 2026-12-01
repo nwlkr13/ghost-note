@@ -30,11 +30,29 @@ function lathe(radius, points, segments = 64) {
   return new THREE.LatheGeometry(pts, segments);
 }
 
+function remapShellUv(geo) {
+  const pos = geo.attributes.position;
+  const uv = geo.attributes.uv;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i);
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+  }
+  const span = maxY - minY || 1;
+  for (let i = 0; i < uv.count; i++) {
+    uv.setY(i, (pos.getY(i) - minY) / span);
+  }
+  uv.needsUpdate = true;
+  return geo;
+}
+
 function shellGeometry(radius, depth, edge) {
   const h = depth / 2;
   const lip = edge === "round" ? 0.28 : 0.06;
   const wall = 0.18;
-  return lathe(0, [
+  return remapShellUv(lathe(0, [
     [radius - wall, -h + 0.05],
     [radius - lip, -h + 0.16],
     [radius - 0.02, -h + 0.42],
@@ -45,7 +63,7 @@ function shellGeometry(radius, depth, edge) {
     [radius - wall, h - 0.05],
     [radius - wall - 0.12, h - 0.12],
     [radius - wall - 0.12, -h + 0.12],
-  ]);
+  ]));
 }
 
 function hoopGeometry(radius, style) {
