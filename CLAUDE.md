@@ -23,17 +23,21 @@ In place. The archive still renders the same 15 kits.
 - Each kit has an isometric SVG in `src/assets/illustrations/`, referenced by `illustration` in `src/data/kits.js`. The gallery card shows a still of the parametric 3D model. Opening a card mounts one orbit viewer (`src/components/KitViewer.jsx`, lazy-loaded). The SVG is the fallback when WebGL is unavailable or the still is missing. The vinyl record remains the fallback when `illustration` is absent.
 - Sample files are not part of this phase.
 
+### Phase 3 — playable kits and play-along
+
+In place, on top of the 3D viewer. Opening a kit exposes a synthesized drum voice for that kit's character bucket, triggered from the 3D pieces, from pads, and from the keyboard. A local audio file can play along inside the browser and is never uploaded. The voices are not recordings of the named kits. Sources, the bucket tuning, and the limits are in `docs/play-along.md`.
+
 ### Phase 1 (May 2026)
 
 Scaffold complete. The visual archive rendered 15 kits with a vinyl-record card and one illustration (the Ludwig kit, then mislabeled Classic Maple). Component files existed as stubs; the markup lived in `GhostNote.jsx`. The catalog names and specs are corrected in `src/data/kits.js`, with sources in `docs/illustration-references.md`.
 
 ## Roadmap
 
-- **Phase 3** — Playable kits. Drum-pad UI per card, Web Audio API or Tone.js, sample sets mapped from the character buckets in the sound roadmap below. Plus a play-along mode: the user loads a local audio file (MP3, WAV, and the like) and plays the kit over it. The file stays on the device and is never uploaded.
+- **Phase 3** — Done. Playable kits in the open card: Web Audio synthesis tuned by the character buckets below, plus pads and a keyboard legend. Play-along loads a local audio file (MP3, WAV, M4A, OGG) that stays on the device and is never uploaded. No streaming audio.
 - **Phase 4** — Achievements and gamification (kits played, eras unlocked, streaks, play-along challenges). Stored in the browser with `localStorage`. No accounts. No tracking.
 - **Later / exploratory** — A streaming-service partnership (Spotify or similar). Spotify's developer terms currently prohibit mixing or syncing Spotify audio with other audio, and the Web Playback SDK requires Premium. This is a business-development goal once the app has traction, not something to build against now.
 
-## Sound roadmap (decided in Phase 1 planning, not yet built)
+## Sound roadmap (character buckets; voices are synthesized in Phase 3)
 
 - **Scope:** Playable kit per card. Click a card → drum-pad UI triggers each piece.
 - **Fidelity claim:** Curated character buckets, labeled honestly. NOT "this is the actual recording of this exact kit."
@@ -44,7 +48,7 @@ Scaffold complete. The visual archive rendered 15 kits with a vinyl-record card 
 Bucket list (currently in kits.js header):
 `vintage-maple-warm`, `vintage-jazz-bronze`, `vintage-brass-snare`, `vintage-german-beech`, `vintage-japanese-rock`, `modern-maple-pro`, `modern-hybrid`, `metal-shell-snare`, `exotic-hardwood`, `cymbals-bell-bronze`.
 
-The bucket list, fidelity claim, and sourcing notes above are unchanged. Wiring those buckets to sample files is Phase 3, together with the drum-pad and play-along work.
+The bucket list and the fidelity claim are unchanged. Phase 3 did not ship sample files. It tunes a synthesized voice from the bucket, the piece size, the head, and whether the piece is a snare. That choice, and why, is in `docs/play-along.md`.
 
 ## Illustration rules
 
