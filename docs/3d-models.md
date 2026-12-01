@@ -32,29 +32,35 @@ Cymbals on a drum kit (14-inch hats, 18-inch crash, 20-inch ride, or hats and a 
 
 Badges are blank metal shapes. There is no logo, wordmark, script, or badge artwork.
 
+Hardware is built in `src/three/hardware.js` from original extrusions, lathes, and merged parts. Each lug style has its own silhouette: Imperial (long plate and center boss), Phonic (long plate and ridge), Gretsch streamlined teardrop (separate tension, top and bottom), Rogers bread-and-butter oval, Radio King cigar tube, round and diamond and Brady tubes, DW turret, Yamaha mini lug, and a cast lug with a center block. The 1957 Gretsch keeps flanged hoops. Die-cast Gretsch hoops are a later design and are not used on this entry. Ludwig here is the Imperial lug, not a tube lug. Tube lugs are the Leedy, Mapex, Brady, and Craviotto entries.
+
+Hoops are lathed triple-flange, double-flange, extended-flange, die-cast, or wood profiles. Tension rods carry hex nuts and washers. Wood bass hoops get claw hooks. Strainers are a throw-off, a three-point plate, or the Dyna-Sonic floating frame. Bass drums get a footboard and beater, and spurs. Tom mounts are a post, a rail, or an arm with a joint.
+
 ## Materials and light
 
-Finishes are procedural canvas textures: oyster swirls, copper sparkle, wood grain, rainforest burst, dark speckle, jarrah, maple, birch. Chrome, nickel, and brass are `MeshPhysicalMaterial` metals. Coated and calfskin heads are separate maps. Shells that are lacquered get a clearcoat.
+Wood shells use Poly Haven's Fine Grained Wood (1k color, normal, and roughness), lifted so the species color can show through, then tinted for birch, maple, jarrah, and mahogany. Oyster black pearl, Copper Mist, rainforest burst, and dark FinishPly are original procedural maps with generated normal and roughness maps, plus clearcoat on the lacquered finishes.
 
-The viewer uses ACES filmic tone mapping, a soft shadow map, and an environment map from three.js `RoomEnvironment` (PMREM). No photo HDR is vendored.
+Cymbals are a bell, bow, and sagging edge. A generated normal map supplies hammer dents and lathe rings. Kits through the 1970s, and the 1929 Zildjian set, use a traditional bronze. DW, Mapex, and the Horizon example use a brighter brilliant bronze. There is no stamp and no lettering.
+
+The viewer uses ACES filmic tone mapping, a soft shadow map, contact shadows, and a CC0 HDRI loaded with the viewer (not with the gallery script). The page background stays `#0a0a0a`.
 
 ## Licenses
 
-- Shells, lugs, hoops, hardware, and the canvas textures in this repository are original procedural geometry and original pixel work, written for Ghost Note.
-- `three` (MIT), `@react-three/fiber` (MIT), and `@react-three/drei` (MIT). `RoomEnvironment` ships in `three/examples/jsm/environments/RoomEnvironment.js` under the three.js MIT license. https://github.com/mrdoob/three.js/blob/master/LICENSE
-- No Poly Haven file is vendored. The environment is the three.js room preset, which is MIT, not a photographed HDRI. A CC0 Poly Haven HDRI would be a direct upgrade. Poly Haven's license, if one is added later: https://polyhaven.com/license
-- No commercial 3D model is included or traced.
+- Shells, lugs, hoops, hardware, cymbal meshes, and the procedural finish maps are original geometry and original pixel work, written for Ghost Note. No commercial 3D model is included or traced. No photograph was traced.
+- `three` (MIT), `@react-three/fiber` (MIT), and `@react-three/drei` (MIT). https://github.com/mrdoob/three.js/blob/master/LICENSE
+- Environment: Poly Haven `studio_small_03`, 1k HDR, by Greg Zaal. CC0. https://polyhaven.com/a/studio_small_03 — license https://polyhaven.com/license
+- Wood: Poly Haven `fine_grained_wood`, 1k JPG color, GL normal, and roughness, by Rob Tuytel. CC0. https://polyhaven.com/a/fine_grained_wood
+- The HDRI and the wood maps are fetched when the viewer chunk loads. They are not in the gallery script. The 1k HDR is the smallest size Poly Haven publishes for that file (about 1.7 MB). The three wood JPEGs together are about 0.7 MB.
 
 ## Where the realism falls short
 
-- Lug, hoop, and strainer silhouettes are geometric stand-ins (boxes, capsules, lathe profiles), not scanned parts. A bread-and-butter lug reads as a rounded bar. A Phonic lug reads as a long block. Claws are small boxes, not hooks.
-- Procedural wraps do not match a photographed oyster or Copper Mist. The grain is a few bezier strokes.
-- `RoomEnvironment` is a synthetic studio, so chrome does not reflect a real room.
-- Cymbal lathing and hammering are a smooth lathe. There is no bell lathe pattern and no hammer dents.
-- Tension rods are shared cylinders. They do not pass through modeled lug holes, and the claw hooks do not grab a real rod.
-- Bass drums lie on the correct axis, but spurs, pedal, and tom mounts are simple primitives. The pedal is a plate and a beater.
-- Floor-tom legs splay with one rotation. They do not use a memory lock or a bracket.
-- Some counts are the usual number when the year-specific count was not pinned: ten lugs on the 1961 Dyna-Sonic, eight posts on the Free-Floating chassis.
-- Tama diameters, the Horizon diameters, and the kit cymbals are representative, as the catalog already says.
-- The Dyna-Sonic wires are a frame under the drum, not twenty individual strands.
+- The parts are still modeled, not scanned. A claw is a hook of three plates. A bread-and-butter lug is a beveled oval. A pedal is a footboard, a rod, and a round beater, without a chain or a cam.
+- Tama and the Horizon share one cast-lug mesh. Their real castings are not the same part.
+- The Dyna-Sonic floating frame and its wires sit under the drum. From the default camera the shell hides most of that frame.
+- A snare stand is a tripod and a pole. It does not yet have a three-arm basket.
+- One wood photograph is tinted for every wooden shell, so birch and jarrah share a pore pattern. Oyster, Copper Mist, rainforest, and FinishPly are still drawn, not photographed wraps.
+- Cymbal hammering is a generated normal map. The dents do not match a particular cymbal's hammer pattern.
+- The HDRI is a small studio. Chrome reflects that room, not a shop.
+- Ten lugs on the 1961 Dyna-Sonic, and eight posts on the Free-Floating chassis, are the usual counts. The year-specific count was not pinned.
+- Tama diameters, the Horizon diameters, and the cymbals on a drum kit are representative, as the catalog already says.
 - One canvas, a 1024 shadow map, and a device-pixel cap of 1.5 keep the open card light. That also caps how sharp the chrome can look.

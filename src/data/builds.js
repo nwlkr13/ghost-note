@@ -16,6 +16,7 @@ export const builds = {
     lug: "imperial",
     badge: "keystone",
     mount: "post",
+    cymbal: "traditional",
     cymbals: rockCymbals,
     pieces: [
       { role: "bass", diameter: 22, depth: 14, lugs: 10, hoop: "wood" },
@@ -32,6 +33,7 @@ export const builds = {
     lug: "streamlined",
     badge: "round",
     mount: "rail",
+    cymbal: "traditional",
     cymbals: hatRide,
     pieces: [
       { role: "bass", diameter: 20, depth: 14, lugs: 8, hoop: "flange" },
@@ -61,6 +63,7 @@ export const builds = {
     lug: "turret",
     badge: "oval",
     mount: "arm",
+    cymbal: "brilliant",
     cymbals: rockCymbals,
     pieces: [
       { role: "bass", diameter: 22, depth: 18, lugs: 10, hoop: "triple" },
@@ -78,6 +81,7 @@ export const builds = {
     lug: "phonic",
     badge: "oblong",
     mount: "post",
+    cymbal: "traditional",
     cymbals: rockCymbals,
     pieces: [
       { role: "bass", diameter: 22, depth: 14, lugs: 10, hoop: "triple" },
@@ -96,6 +100,7 @@ export const builds = {
     lug: "cast",
     badge: "oblong",
     mount: "arm",
+    cymbal: "traditional",
     cymbals: rockCymbals,
     representative: true,
     pieces: [
@@ -108,6 +113,7 @@ export const builds = {
   7: {
     kind: "cymbals",
     hardware: "nickel",
+    cymbal: "traditional",
     cymbals: { hat: 14, crash: 17, ride: 20 },
     pieces: [],
   },
@@ -120,6 +126,7 @@ export const builds = {
     lug: "mini",
     badge: "oblong",
     mount: "post",
+    cymbal: "traditional",
     cymbals: rockCymbals,
     pieces: [
       { role: "bass", diameter: 20, depth: 14, lugs: 8, hoop: "wood" },
@@ -138,6 +145,7 @@ export const builds = {
     badge: "oblong",
     mount: "arm",
     edge: "round",
+    cymbal: "brilliant",
     cymbals: rockCymbals,
     pieces: [
       { role: "bass", diameter: 22, depth: 18, lugs: 10, hoop: "triple" },
@@ -157,6 +165,7 @@ export const builds = {
     lug: "cast",
     badge: "hex",
     mount: "arm",
+    cymbal: "brilliant",
     cymbals: hatRide,
     representative: true,
     pieces: [

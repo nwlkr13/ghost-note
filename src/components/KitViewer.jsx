@@ -1,9 +1,11 @@
 import { Component, useLayoutEffect, useMemo } from "react";
 import { Canvas, useThree } from "@react-three/fiber";
-import { OrbitControls } from "@react-three/drei";
+import { ContactShadows, OrbitControls, useTexture } from "@react-three/drei";
 import * as THREE from "three";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { RGBELoader } from "three/examples/jsm/loaders/RGBELoader.js";
+import hdriUrl from "../assets/hdri/studio_small_03_1k.hdr?url";
 import { createKitObject } from "../three/kitFactory.js";
+import { registerWoodMaps, woodTextureUrls } from "../three/materials.js";
 
 class ViewerError extends Component {
   constructor(props) {
@@ -23,22 +25,33 @@ function Studio() {
   const { scene, gl } = useThree();
   useLayoutEffect(() => {
     const pmrem = new THREE.PMREMGenerator(gl);
-    const room = new RoomEnvironment();
-    const target = pmrem.fromScene(room, 0.04);
-    scene.environment = target.texture;
+    pmrem.compileEquirectangularShader();
+    let disposed = false;
+    let envMap = null;
+    new RGBELoader().load(hdriUrl, (hdr) => {
+      const target = pmrem.fromEquirectangular(hdr);
+      hdr.dispose();
+      if (disposed) {
+        target.dispose();
+        return;
+      }
+      envMap = target.texture;
+      scene.environment = envMap;
+      scene.environmentIntensity = 0.72;
+    });
     return () => {
-      target.dispose();
+      disposed = true;
+      envMap?.dispose();
       pmrem.dispose();
-      room.clear();
     };
   }, [gl, scene]);
   return (
     <>
-      <ambientLight intensity={0.22} />
-      <hemisphereLight args={["#d7dbe2", "#1a1a1a", 0.45]} />
+      <ambientLight intensity={0.12} />
+      <hemisphereLight args={["#f2efe6", "#141414", 0.28]} />
       <directionalLight
         position={[12, 22, 14]}
-        intensity={1.7}
+        intensity={1.15}
         castShadow
         shadow-mapSize-width={1024}
         shadow-mapSize-height={1024}
@@ -84,15 +97,20 @@ function Fit({ object }) {
 }
 
 function Stage({ kit, spin }) {
-  const object = useMemo(() => createKitObject(kit), [kit]);
+  const wood = useTexture(woodTextureUrls);
+  const object = useMemo(() => {
+    registerWoodMaps(wood);
+    return createKitObject(kit);
+  }, [kit, wood]);
   return (
     <>
       <Studio />
       <primitive object={object} />
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} receiveShadow>
         <planeGeometry args={[160, 160]} />
-        <meshStandardMaterial color="#101010" roughness={0.92} metalness={0.02} />
+        <meshStandardMaterial color="#070707" roughness={1} metalness={0} />
       </mesh>
+      <ContactShadows position={[0, 0.02, 0]} opacity={0.5} scale={90} blur={2.5} far={22} resolution={512} color="#000000" />
       <OrbitControls
         makeDefault
         enablePan={false}
@@ -124,7 +142,7 @@ export default function KitViewer({ kit, fill = false, spin = false }) {
           gl={{
             antialias: true,
             toneMapping: THREE.ACESFilmicToneMapping,
-            toneMappingExposure: 1.02,
+            toneMappingExposure: 0.92,
           }}
           onCreated={({ gl }) => {
             gl.shadowMap.enabled = true;

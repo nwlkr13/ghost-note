@@ -1,113 +1,94 @@
 import * as THREE from "three";
-import { headMaterial, hoopMaterial, metalMaterial, shellMaterial } from "./materials.js";
+import {
+  badgeGeometry,
+  clawGeometry,
+  lugGeometry,
+  lugLayout,
+  makeArm,
+  makeFeltWasher,
+  makeFloatingFrame,
+  makeFloorBracket,
+  makeLeg,
+  makePedal,
+  makeRail,
+  makeSnareWires,
+  makeSpur,
+  makeStand,
+  makeThreePoint,
+  makeThrowoff,
+  makeTomPost,
+  nutGeometry,
+  rodGeometry,
+  washerGeometry,
+} from "./hardware.js";
+import { cymbalMaterial, feltMaterial, headMaterial, hoopMaterial, metalMaterial, shellMaterial } from "./materials.js";
 
 const Y = new THREE.Vector3(0, 1, 0);
 
-function lathe(radius, points) {
+function lathe(radius, points, segments = 64) {
   const pts = points.map(([x, y]) => new THREE.Vector2(radius + x, y));
-  return new THREE.LatheGeometry(pts, 56);
+  return new THREE.LatheGeometry(pts, segments);
 }
 
 function shellGeometry(radius, depth, edge) {
   const h = depth / 2;
-  const lip = edge === "round" ? 0.22 : 0.05;
+  const lip = edge === "round" ? 0.28 : 0.06;
+  const wall = 0.18;
   return lathe(0, [
-    [radius - 0.16, -h],
-    [radius - lip, -h + 0.2],
-    [radius, -h + 0.45],
-    [radius, h - 0.45],
-    [radius - lip, h - 0.2],
-    [radius - 0.16, h],
+    [radius - wall, -h + 0.05],
+    [radius - lip, -h + 0.16],
+    [radius - 0.02, -h + 0.42],
+    [radius, -h + 0.7],
+    [radius, h - 0.7],
+    [radius - 0.02, h - 0.42],
+    [radius - lip, h - 0.16],
+    [radius - wall, h - 0.05],
+    [radius - wall - 0.12, h - 0.12],
+    [radius - wall - 0.12, -h + 0.12],
   ]);
 }
 
 function hoopGeometry(radius, style) {
   const profiles = {
     triple: [
-      [0.02, 0.2], [0.28, 0.2], [0.28, 0.1], [0.14, 0.1], [0.14, 0.02],
-      [0.24, 0.02], [0.24, -0.08], [0.12, -0.08], [0.12, -0.16], [0.26, -0.16], [0.26, -0.22], [0.02, -0.22],
+      [0.02, 0.22], [0.22, 0.2], [0.3, 0.14], [0.3, 0.08], [0.16, 0.06], [0.16, 0.0],
+      [0.26, -0.02], [0.26, -0.1], [0.14, -0.12], [0.14, -0.18], [0.28, -0.2], [0.28, -0.26], [0.02, -0.26],
     ],
     flange: [
-      [0.02, 0.14], [0.24, 0.14], [0.24, 0.04], [0.1, 0.04], [0.1, -0.04], [0.24, -0.04], [0.24, -0.14], [0.02, -0.14],
+      [0.02, 0.16], [0.22, 0.16], [0.26, 0.1], [0.26, 0.04], [0.12, 0.02], [0.12, -0.04],
+      [0.26, -0.06], [0.26, -0.16], [0.02, -0.16],
     ],
     extended: [
-      [0.04, 0.16], [0.32, 0.16], [0.32, 0.06], [0.12, 0.06], [0.12, -0.06], [0.32, -0.06], [0.32, -0.16], [0.04, -0.16],
+      [0.04, 0.18], [0.34, 0.16], [0.36, 0.08], [0.14, 0.04], [0.14, -0.06], [0.36, -0.1], [0.36, -0.18], [0.04, -0.18],
     ],
     diecast: [
-      [0.04, 0.22], [0.34, 0.22], [0.34, -0.22], [0.04, -0.22],
+      [0.04, 0.26], [0.32, 0.24], [0.38, 0.12], [0.38, -0.16], [0.28, -0.24], [0.04, -0.24],
     ],
     wood: [
-      [0.02, 0.34], [0.42, 0.26], [0.42, -0.26], [0.02, -0.34],
+      [0.02, 0.36], [0.28, 0.32], [0.46, 0.16], [0.46, -0.16], [0.28, -0.32], [0.02, -0.36],
     ],
   };
-  return lathe(radius, profiles[style] || profiles.triple);
+  return lathe(radius, profiles[style] || profiles.triple, 72);
 }
 
-function lugGeometry(style, depth) {
-  const h = Math.max(0.7, depth);
-  if (style === "turret" || style === "mini") {
-    return new THREE.BoxGeometry(0.42, 0.55, 0.36);
+function headGeometry(radius) {
+  const pts = [];
+  const steps = 10;
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const r = Math.max(0.02, radius * 0.985 * t);
+    const crown = 0.14 * (1 - t * t);
+    pts.push(new THREE.Vector2(r, crown));
   }
-  if (style === "bread-butter") {
-    return new THREE.CapsuleGeometry(0.28, Math.max(0.4, h * 0.45), 4, 8);
-  }
-  if (style === "streamlined" || style === "streamline") {
-    return new THREE.CapsuleGeometry(0.22, Math.max(0.5, h * 0.55), 4, 8);
-  }
-  if (style === "brady-tube" || style === "tube" || style === "diamond-tube") {
-    return new THREE.BoxGeometry(style === "brady-tube" ? 0.55 : 0.42, h, 0.38);
-  }
-  if (style === "phonic" || style === "imperial" || style === "cast") {
-    return new THREE.BoxGeometry(0.78, h, 0.55);
-  }
-  return new THREE.BoxGeometry(0.62, h, 0.46);
+  return new THREE.LatheGeometry(pts, 56);
 }
 
-function badgeGeometry(kind) {
-  if (kind === "round") return new THREE.CircleGeometry(0.72, 28);
-  if (kind === "hex") return new THREE.CircleGeometry(0.62, 6);
-  if (kind === "oval") {
-    const g = new THREE.CircleGeometry(0.55, 24);
-    g.scale(1.35, 0.8, 1);
-    return g;
-  }
-  const shape = new THREE.Shape();
-  if (kind === "keystone") {
-    shape.moveTo(-0.55, 0.42);
-    shape.lineTo(0.55, 0.42);
-    shape.lineTo(0.36, -0.5);
-    shape.lineTo(-0.36, -0.5);
-  } else if (kind === "cloud") {
-    shape.moveTo(-0.9, 0.05);
-    shape.bezierCurveTo(-0.9, 0.55, -0.4, 0.6, -0.2, 0.15);
-    shape.bezierCurveTo(-0.05, 0.7, 0.25, 0.7, 0.35, 0.12);
-    shape.bezierCurveTo(0.7, 0.55, 0.95, 0.2, 0.85, -0.05);
-    shape.bezierCurveTo(0.5, -0.35, -0.5, -0.35, -0.9, 0.05);
-  } else {
-    shape.moveTo(-0.78, -0.28);
-    shape.lineTo(0.78, -0.28);
-    shape.lineTo(0.78, 0.28);
-    shape.lineTo(-0.78, 0.28);
-  }
-  shape.closePath();
-  return new THREE.ShapeGeometry(shape);
-}
-
-function addRing(group, radius, y, material, tube = 0.08) {
-  const mesh = new THREE.Mesh(new THREE.TorusGeometry(radius, tube, 8, 40), material);
-  mesh.rotation.x = Math.PI / 2;
-  mesh.position.y = y;
-  mesh.castShadow = true;
-  group.add(mesh);
-  return mesh;
-}
-
-function placeAround(mesh, count, radius, y, tilt = 0) {
+function placeAround(mesh, count, radius, y) {
   const dummy = new THREE.Object3D();
   for (let i = 0; i < count; i++) {
-    const a = (i / count) * Math.PI * 2;
+    const a = (i / count) * Math.PI * 2 + 0.25;
     dummy.position.set(Math.cos(a) * radius, y, Math.sin(a) * radius);
-    dummy.rotation.set(0, -a + Math.PI / 2, tilt);
+    dummy.rotation.set(0, Math.PI / 2 - a, 0);
     dummy.updateMatrix();
     mesh.setMatrixAt(i, dummy.matrix);
   }
@@ -115,97 +96,113 @@ function placeAround(mesh, count, radius, y, tilt = 0) {
 }
 
 function addLugs(group, piece, build, radius, depth) {
-  const style = build.lug;
-  if (style === "chassis") return;
-  const metal = metalMaterial(build.hardware || "chrome", style === "brady-tube" ? 0.3 : 0.2);
-  const bodyH = style === "turret" || style === "mini" ? 0.55 : Math.max(0.9, depth * (style === "streamlined" ? 0.42 : 0.62));
-  const geo = lugGeometry(style, bodyH);
-  const pairs = style === "turret" || style === "mini";
-  const count = piece.lugs * (pairs ? 2 : 1);
-  const mesh = new THREE.InstancedMesh(geo, metal, count);
+  if (build.lug === "chassis") return;
+  const metal = metalMaterial(build.hardware || "chrome", build.lug === "brady-tube" ? 0.28 : 0.14);
+  const layout = lugLayout(build.lug, depth);
+  const geo = lugGeometry(build.lug, depth);
+  const mesh = new THREE.InstancedMesh(geo, metal, piece.lugs * layout.offsets.length);
   mesh.castShadow = true;
   const dummy = new THREE.Object3D();
-  const r = radius + 0.22;
+  const r = radius + 0.26;
+  let index = 0;
   for (let i = 0; i < piece.lugs; i++) {
-    const a = (i / piece.lugs) * Math.PI * 2 + 0.2;
-    const ys = pairs ? [depth * 0.32, -depth * 0.32] : [0];
-    ys.forEach((y, k) => {
+    const a = (i / piece.lugs) * Math.PI * 2 + 0.25;
+    layout.offsets.forEach((y) => {
       dummy.position.set(Math.cos(a) * r, y, Math.sin(a) * r);
-      dummy.rotation.set(0, -a, 0);
+      dummy.rotation.set(0, Math.PI / 2 - a, build.lug === "streamlined" && y < 0 ? Math.PI : 0);
       dummy.updateMatrix();
-      mesh.setMatrixAt(i * ys.length + k, dummy.matrix);
+      mesh.setMatrixAt(index, dummy.matrix);
+      index += 1;
     });
   }
   mesh.instanceMatrix.needsUpdate = true;
   group.add(mesh);
-  if (style === "imperial" || style === "cast" || style === "diamond-tube") {
-    const boss = new THREE.InstancedMesh(new THREE.BoxGeometry(0.7, 0.38, 0.28), metalMaterial(build.hardware, 0.18), piece.lugs);
-    placeAround(boss, piece.lugs, r + 0.08, style === "diamond-tube" ? 0 : depth * 0.02);
-    group.add(boss);
+}
+
+function addRods(group, piece, build, radius, depth) {
+  if (build.lug === "chassis") return;
+  const metal = metalMaterial(build.hardware || "chrome", 0.12);
+  const count = piece.lugs;
+  const rods = new THREE.InstancedMesh(rodGeometry(depth + 0.55), metal, count);
+  const nuts = new THREE.InstancedMesh(nutGeometry(), metal, count * 2);
+  const washers = new THREE.InstancedMesh(washerGeometry(), metal, count * 2);
+  const dummy = new THREE.Object3D();
+  const r = radius + 0.2;
+  for (let i = 0; i < count; i++) {
+    const a = (i / count) * Math.PI * 2 + 0.25;
+    dummy.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
+    dummy.rotation.set(0, 0, 0);
+    dummy.updateMatrix();
+    rods.setMatrixAt(i, dummy.matrix);
+    [depth / 2 + 0.12, -depth / 2 - 0.12].forEach((y, k) => {
+      dummy.position.set(Math.cos(a) * r, y, Math.sin(a) * r);
+      dummy.updateMatrix();
+      nuts.setMatrixAt(i * 2 + k, dummy.matrix);
+      dummy.position.y = y + (y > 0 ? 0.08 : -0.08);
+      dummy.updateMatrix();
+      washers.setMatrixAt(i * 2 + k, dummy.matrix);
+    });
   }
+  rods.instanceMatrix.needsUpdate = true;
+  nuts.instanceMatrix.needsUpdate = true;
+  washers.instanceMatrix.needsUpdate = true;
+  rods.castShadow = true;
+  group.add(rods, nuts, washers);
 }
 
-function addBadge(group, build, radius, depth) {
-  if (!build.badge || build.badge === "none") return;
-  const geo = badgeGeometry(build.badge);
-  const mat = metalMaterial(build.hardware === "brass" ? "brass" : "nickel", 0.38);
-  const mesh = new THREE.Mesh(geo, mat);
-  const a = Math.PI * 0.15;
-  mesh.position.set(Math.sin(a) * (radius + 0.08), depth * 0.05, Math.cos(a) * (radius + 0.08));
-  mesh.lookAt(0, mesh.position.y, 0);
-  group.add(mesh);
-}
-
-function addHoop(group, radius, y, style, build) {
+function addHoop(group, radius, y, style, build, claws) {
   const mesh = new THREE.Mesh(hoopGeometry(radius, style), hoopMaterial(build, style));
   mesh.position.y = y;
   mesh.castShadow = true;
   group.add(mesh);
-  if (style === "wood") {
-    const claws = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(0.18, 0.55, 0.18),
-      metalMaterial(build.hardware || "chrome", 0.2),
-      8,
-    );
-    placeAround(claws, 8, radius + 0.36, y);
-    group.add(claws);
-  }
+  if (style !== "wood" || !claws) return;
+  const metal = metalMaterial(build.hardware || "chrome", 0.16);
+  const inst = new THREE.InstancedMesh(clawGeometry(), metal, claws);
+  placeAround(inst, claws, radius + 0.42, y);
+  inst.castShadow = true;
+  group.add(inst);
+}
+
+function addBadge(group, build, radius, depth) {
+  if (!build.badge || build.badge === "none") return;
+  const mat = metalMaterial(build.hardware === "brass" ? "brass" : "nickel", 0.34);
+  const mesh = new THREE.Mesh(badgeGeometry(build.badge), mat);
+  const a = 0.35;
+  mesh.position.set(Math.sin(a) * (radius + 0.12), depth * 0.02, Math.cos(a) * (radius + 0.12));
+  mesh.lookAt(0, mesh.position.y, 0);
+  group.add(mesh);
 }
 
 function addStrainer(group, build, radius, depth) {
-  const metal = metalMaterial(build.hardware || "chrome", 0.22);
+  const metal = metalMaterial(build.hardware || "chrome", 0.18);
   if (build.strainer === "floating") {
-    const frame = new THREE.Group();
-    const bar = (w, y, z) => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.12, 0.12), metal);
-      m.position.set(0, y, z);
-      frame.add(m);
-    };
-    bar(radius * 1.3, -depth / 2 - 0.45, 0);
-    bar(radius * 1.3, -depth / 2 - 0.85, 0);
-    const side = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.5, 0.12), metal);
-    side.position.set(radius * 0.65, -depth / 2 - 0.65, 0);
-    frame.add(side);
-    const lever = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.1, 0.12), metal);
-    lever.position.set(radius * 0.95, -depth / 2 - 0.35, 0);
-    lever.rotation.z = -0.5;
-    frame.add(lever);
+    const frame = makeFloatingFrame(radius, metal);
+    frame.position.y = -depth / 2 - 0.55;
     group.add(frame);
     return;
   }
-  const box = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.35, 0.28), metal);
-  box.position.set(radius + 0.2, -depth * 0.15, 0);
-  group.add(box);
-  const lever = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.08, 0.1), metal);
-  lever.position.set(radius + 0.7, -depth * 0.05, 0);
-  lever.rotation.z = 0.4;
-  group.add(lever);
   if (build.strainer === "three-point") {
-    const tri = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.5, 3), metal);
-    tri.rotation.z = Math.PI / 2;
-    tri.position.set(radius + 0.15, -depth * 0.28, 0);
-    group.add(tri);
+    const plate = makeThreePoint(metal);
+    plate.position.set(radius + 0.2, -depth * 0.22, 0);
+    plate.rotation.y = Math.PI / 2;
+    group.add(plate);
+  } else {
+    const lever = makeThrowoff(metal);
+    lever.position.set(radius + 0.15, -depth * 0.12, 0);
+    lever.rotation.y = Math.PI / 2;
+    group.add(lever);
   }
+  const wires = makeSnareWires(radius, metalMaterial("chrome", 0.35));
+  wires.position.y = -depth / 2 - 0.28;
+  group.add(wires);
+}
+
+function addRing(group, radius, y, material, tube = 0.07) {
+  const mesh = new THREE.Mesh(new THREE.TorusGeometry(radius, tube, 8, 48), material);
+  mesh.rotation.x = Math.PI / 2;
+  mesh.position.y = y;
+  mesh.castShadow = true;
+  group.add(mesh);
 }
 
 function makeDrum(piece, build) {
@@ -214,6 +211,7 @@ function makeDrum(piece, build) {
     shell: piece.shell || build.shell,
     finish: piece.finish || build.finish,
     strainer: piece.strainer || build.strainer,
+    hardware: piece.hardware || build.hardware,
   };
   const radius = piece.diameter / 2;
   const depth = piece.depth;
@@ -221,23 +219,26 @@ function makeDrum(piece, build) {
   group.name = piece.role;
 
   if (local.lug === "chassis") {
-    const shell = new THREE.Mesh(shellGeometry(radius * 0.9, depth * 0.72, "sharp"), shellMaterial(local, piece));
+    const shell = new THREE.Mesh(shellGeometry(radius * 0.9, depth * 0.7, "sharp"), shellMaterial(local, piece));
     shell.castShadow = true;
     group.add(shell);
-    addHoop(group, radius, depth * 0.55, "diecast", local);
-    const chassis = new THREE.Mesh(
-      new THREE.CylinderGeometry(radius + 0.15, radius + 0.2, 0.7, 48),
-      metalMaterial("chrome", 0.18),
-    );
-    chassis.position.y = -depth * 0.42;
+    addHoop(group, radius, depth * 0.52, "diecast", local);
+    const chassis = new THREE.Mesh(lathe(0, [
+      [radius + 0.05, -0.28],
+      [radius + 0.22, -0.18],
+      [radius + 0.28, 0],
+      [radius + 0.22, 0.18],
+      [radius + 0.05, 0.28],
+    ], 64), metalMaterial("chrome", 0.14));
+    chassis.position.y = -depth * 0.38;
     chassis.castShadow = true;
     group.add(chassis);
-    const posts = new THREE.InstancedMesh(new THREE.BoxGeometry(0.18, depth * 0.95, 0.18), metalMaterial("chrome", 0.16), piece.lugs);
-    placeAround(posts, piece.lugs, radius + 0.05, 0.05);
+    const posts = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.09, 0.11, depth * 0.95, 10), metalMaterial("chrome", 0.12), piece.lugs);
+    placeAround(posts, piece.lugs, radius + 0.02, 0.05);
+    posts.castShadow = true;
     group.add(posts);
-    const head = new THREE.Mesh(new THREE.CircleGeometry(radius * 0.92, 40), headMaterial(local.head));
-    head.rotation.x = -Math.PI / 2;
-    head.position.y = depth * 0.55 + 0.02;
+    const head = new THREE.Mesh(headGeometry(radius * 0.9), headMaterial(local.head));
+    head.position.y = depth * 0.52;
     group.add(head);
     addStrainer(group, local, radius, depth);
     return group;
@@ -248,100 +249,70 @@ function makeDrum(piece, build) {
   shell.receiveShadow = true;
   group.add(shell);
   if (build.rings) {
-    addRing(group, radius + 0.02, depth * 0.38, metalMaterial(local.hardware, 0.45), 0.06);
-    addRing(group, radius + 0.02, -depth * 0.38, metalMaterial(local.hardware, 0.45), 0.06);
+    const ringMetal = metalMaterial(local.hardware, 0.4);
+    addRing(group, radius + 0.02, depth * 0.36, ringMetal);
+    addRing(group, radius + 0.02, -depth * 0.36, ringMetal);
   }
-  if (build.bead) {
-    addRing(group, radius + 0.04, 0, metalMaterial("nickel", 0.28), 0.07);
-  }
-  if (build.lines) {
-    for (let i = 1; i <= build.lines; i++) {
-      const y = -depth / 2 + (depth * i) / (build.lines + 1);
-      addRing(group, radius + 0.015, y, metalMaterial("brass", 0.4), 0.025);
-    }
-  }
-  addHoop(group, radius, depth / 2, piece.hoop, local);
-  addHoop(group, radius, -depth / 2, piece.hoop === "wood" ? "triple" : piece.hoop, local);
-  const head = new THREE.Mesh(new THREE.CircleGeometry(radius * 0.96, 48), headMaterial(local.head));
-  head.rotation.x = -Math.PI / 2;
-  head.position.y = depth / 2 + 0.04;
+  if (build.bead) addRing(group, radius + 0.05, 0, metalMaterial("nickel", 0.26), 0.08);
+  addHoop(group, radius, depth / 2 + 0.08, piece.hoop, local, piece.lugs);
+  addHoop(group, radius, -depth / 2 - 0.08, piece.hoop === "wood" ? "triple" : piece.hoop, local);
+  const head = new THREE.Mesh(headGeometry(radius), headMaterial(local.head));
+  head.position.y = depth / 2 + 0.02;
   group.add(head);
   addLugs(group, piece, local, radius, depth);
-  const rods = new THREE.InstancedMesh(
-    new THREE.CylinderGeometry(0.055, 0.055, depth + 0.2, 6),
-    metalMaterial(local.hardware || "chrome", 0.16),
-    piece.lugs,
-  );
-  placeAround(rods, piece.lugs, radius + 0.16, 0);
-  rods.castShadow = true;
-  group.add(rods);
+  addRods(group, piece, local, radius, depth);
   addBadge(group, local, radius, depth);
   if (piece.role === "snare") addStrainer(group, local, radius, depth);
   return group;
 }
 
-function tripod(height, reach, material) {
-  const g = new THREE.Group();
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, height, 8), material);
-  pole.position.y = height / 2;
-  pole.castShadow = true;
-  g.add(pole);
-  const len = Math.hypot(reach, height * 0.42);
-  for (let i = 0; i < 3; i++) {
-    const a = (i / 3) * Math.PI * 2;
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, len, 6), material);
-    const dir = new THREE.Vector3(Math.cos(a) * reach, -height * 0.42, Math.sin(a) * reach).normalize();
-    leg.quaternion.setFromUnitVectors(Y, dir);
-    leg.position.set(Math.cos(a) * reach * 0.45, height * 0.22, Math.sin(a) * reach * 0.45);
-    leg.castShadow = true;
-    g.add(leg);
-  }
-  return g;
+function cymbalGeometry(diameter) {
+  const radius = diameter / 2;
+  const bell = Math.max(0.9, radius * 0.18);
+  const pts = [
+    new THREE.Vector2(0.05, 0.22),
+    new THREE.Vector2(bell * 0.4, 0.48),
+    new THREE.Vector2(bell, 0.3),
+    new THREE.Vector2(bell + 0.3, 0.16),
+    new THREE.Vector2(radius * 0.55, 0.1),
+    new THREE.Vector2(radius * 0.82, 0.05),
+    new THREE.Vector2(radius * 0.95, -0.02),
+    new THREE.Vector2(radius, -0.09),
+  ];
+  return new THREE.LatheGeometry(pts, 80);
 }
 
-function cymbalMesh(diameter) {
-  const radius = diameter / 2;
-  const bell = Math.max(0.7, radius * 0.16);
-  const pts = [
-    new THREE.Vector2(radius, 0.04),
-    new THREE.Vector2(radius * 0.98, 0.09),
-    new THREE.Vector2(radius * 0.5, 0.14),
-    new THREE.Vector2(bell, 0.22),
-    new THREE.Vector2(bell * 0.45, 0.34),
-    new THREE.Vector2(0.05, 0.26),
-  ];
-  const geo = new THREE.LatheGeometry(pts, 64);
-  const mat = new THREE.MeshPhysicalMaterial({
-    color: "#c4a15a",
-    metalness: 0.92,
-    roughness: 0.34,
-    clearcoat: 0.2,
-    envMapIntensity: 1.1,
-    side: THREE.DoubleSide,
-  });
-  const mesh = new THREE.Mesh(geo, mat);
+function cymbalMesh(diameter, finish) {
+  const mesh = new THREE.Mesh(cymbalGeometry(diameter), cymbalMaterial(finish));
   mesh.castShadow = true;
   return mesh;
 }
 
-function placeCymbals(group, spec, hardware, spread = 16) {
+function placeCymbals(group, spec, hardware, spread = 16, finish = "traditional") {
   if (!spec) return;
-  const metal = metalMaterial(hardware, 0.2);
+  const metal = metalMaterial(hardware, 0.16);
+  const felt = feltMaterial();
   const stands = [];
-  if (spec.hat) {
-    stands.push({ x: -spread, z: spread * 0.55, sizes: [spec.hat, spec.hat], gap: 1.5, h: 20 });
-  }
-  if (spec.crash) stands.push({ x: -spread * 1.05, z: spread * 0.12, sizes: [spec.crash], h: 27, tilt: 0.7 });
-  if (spec.ride) stands.push({ x: spread, z: -spread * 0.35, sizes: [spec.ride], h: 24, tilt: 0.08 });
-  stands.forEach((s) => {
-    const stand = tripod(s.h, 7, metal);
-    stand.position.set(s.x, 0, s.z);
-    s.sizes.forEach((size, i) => {
-      const c = cymbalMesh(size);
-      c.position.y = s.h - i * (s.gap || 0);
-      c.rotation.x = -(s.tilt || 0);
-      stand.add(c);
+  if (spec.hat) stands.push({ x: -spread, z: spread * 0.55, sizes: [spec.hat, spec.hat], gap: 1.15, h: 20, hat: true });
+  if (spec.crash) stands.push({ x: -spread * 1.02, z: spread * 0.05, sizes: [spec.crash], h: 28, tilt: 0.55 });
+  if (spec.ride) stands.push({ x: spread, z: -spread * 0.28, sizes: [spec.ride], h: 24, tilt: 0.12 });
+  stands.forEach((standSpec) => {
+    const stand = makeStand(standSpec.h, 7.5, metal);
+    stand.position.set(standSpec.x, 0, standSpec.z);
+    standSpec.sizes.forEach((size, i) => {
+      const cymbal = cymbalMesh(size, finish);
+      cymbal.position.y = standSpec.h - i * (standSpec.gap || 0);
+      cymbal.rotation.x = -(standSpec.tilt || 0);
+      stand.add(cymbal);
+      const feltWasher = makeFeltWasher(felt);
+      feltWasher.position.y = cymbal.position.y - 0.12;
+      stand.add(feltWasher);
     });
+    if (standSpec.hat) {
+      const clutch = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.7, 10), metal);
+      clutch.position.y = standSpec.h - 0.55;
+      stand.add(clutch);
+    }
     group.add(stand);
   });
 }
@@ -351,18 +322,24 @@ function placeDrum(group, drum, x, y, z) {
   group.add(drum);
 }
 
+function orient(object, from, to) {
+  const delta = to.clone().sub(from);
+  const length = delta.length() || 1;
+  const dir = delta.multiplyScalar(1 / length);
+  object.quaternion.setFromUnitVectors(Y, dir);
+  object.position.copy(from).add(dir.multiplyScalar(length / 2));
+}
+
 export function createKitObject(kit) {
   const build = kit.build;
-  if (!build) {
-    const empty = new THREE.Group();
-    return empty;
-  }
   const root = new THREE.Group();
+  if (!build) return root;
   root.name = `${kit.make} ${kit.model}`;
-  const metal = metalMaterial(build.hardware || "chrome", 0.2);
+  const metal = metalMaterial(build.hardware || "chrome", 0.16);
+  const felt = feltMaterial();
 
   if (build.kind === "cymbals") {
-    placeCymbals(root, build.cymbals, build.hardware || "nickel");
+    placeCymbals(root, build.cymbals, build.hardware || "nickel", 16, build.cymbal || "traditional");
     return root;
   }
 
@@ -370,14 +347,10 @@ export function createKitObject(kit) {
     const piece = build.pieces[0];
     const drum = makeDrum(piece, build);
     drum.userData.depth = piece.depth;
-    const standMetal = metalMaterial(build.hoopMetal || build.hardware || "chrome", 0.2);
-    const stand = tripod(15, 8, standMetal);
+    const standMetal = metalMaterial(build.hoopMetal || build.hardware || "chrome", 0.16);
+    const stand = makeStand(16, 8, standMetal);
     root.add(stand);
-    const basket = new THREE.Mesh(new THREE.TorusGeometry(piece.diameter / 2 + 0.4, 0.08, 6, 24), standMetal);
-    basket.rotation.x = Math.PI / 2;
-    basket.position.y = 15;
-    root.add(basket);
-    drum.position.y = 15 + piece.depth / 2;
+    drum.position.y = 16.15 + piece.depth / 2;
     root.add(drum);
     return root;
   }
@@ -386,100 +359,92 @@ export function createKitObject(kit) {
   const racks = build.pieces.filter((p) => p.role === "rack");
   const floors = build.pieces.filter((p) => p.role === "floor");
   const snare = build.pieces.find((p) => p.role === "snare");
-
   const bassRadius = bass.diameter / 2;
-  if (bass) {
-    const drum = makeDrum(bass, build);
-    drum.userData.depth = bass.depth;
-    drum.rotation.x = Math.PI / 2;
-    drum.position.set(0, bassRadius + 0.5, 0);
-    root.add(drum);
-    const front = bass.depth / 2 + 1.6;
-    const pedal = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.16, 1.2), metal);
-    pedal.position.set(1.2, 0.16, front);
-    pedal.castShadow = true;
-    root.add(pedal);
-    const beater = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, bassRadius * 0.7, 6), metal);
-    beater.position.set(0, bassRadius * 0.55, bass.depth / 2 + 0.15);
-    root.add(beater);
-    [-1, 1].forEach((side) => {
-      const spur = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 5, 6), metal);
-      spur.position.set(side * bassRadius * 0.72, 2.2, -bass.depth * 0.2);
-      spur.rotation.z = side * 0.55;
-      spur.rotation.x = 0.35;
-      root.add(spur);
-    });
-  }
 
-  const tomBase = bassRadius * 2 + 0.8;
+  const drum = makeDrum(bass, build);
+  drum.userData.depth = bass.depth;
+  drum.rotation.x = Math.PI / 2;
+  drum.position.set(0, bassRadius + 0.6, 0);
+  root.add(drum);
+
+  const pedal = makePedal(metal, felt);
+  pedal.position.set(0.4, 0, bass.depth / 2 + 0.4);
+  root.add(pedal);
+  [-1, 1].forEach((side) => {
+    const spur = makeSpur(metal);
+    spur.position.set(side * (bassRadius - 0.4), bassRadius * 0.55, -bass.depth * 0.15);
+    spur.rotation.z = side * 0.7;
+    spur.rotation.x = 0.25;
+    root.add(spur);
+  });
+
+  const tomBase = bassRadius * 2 + 0.6;
   racks.forEach((piece, i) => {
-    const drum = makeDrum(piece, build);
-    drum.userData.depth = piece.depth;
+    const tom = makeDrum(piece, build);
+    tom.userData.depth = piece.depth;
     const spread = racks.length === 1 ? -bass.diameter * 0.08 : (i === 0 ? -1 : 1) * bass.diameter * 0.2;
-    placeDrum(root, drum, spread, tomBase, -1.2);
-    const mountY = tomBase + piece.depth * 0.35;
+    placeDrum(root, tom, spread, tomBase, -1.2);
     if (build.mount === "rail" && i === 0) {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(bass.diameter * 0.72, 0.18, 0.18), metal);
-      rail.position.set(0, tomBase - 0.2, 0.2);
+      const rail = makeRail(metal, bass.diameter * 0.7);
+      rail.position.set(0, tomBase - 0.15, 0.2);
       root.add(rail);
     } else if (build.mount === "post") {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, piece.depth + 1.5, 8), metal);
-      post.position.set(spread * 0.35, mountY, 0.4);
+      const post = makeTomPost(metal, piece.depth + 1.6);
+      post.position.set(spread * 0.25, tomBase + piece.depth * 0.2, 0.5);
       root.add(post);
     } else if (build.mount === "arm") {
-      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 7, 6), metal);
-      arm.position.set(spread * 0.45, mountY, 0);
-      arm.rotation.z = spread > 0 ? -0.55 : 0.55;
+      const arm = makeArm(metal);
+      arm.position.set(spread * 0.35, tomBase + piece.depth * 0.15, 0.2);
+      arm.rotation.y = spread > 0 ? -0.4 : 0.4;
       root.add(arm);
     }
   });
 
   floors.forEach((piece, i) => {
-    const drum = makeDrum(piece, build);
-    drum.userData.depth = piece.depth;
+    const tom = makeDrum(piece, build);
+    tom.userData.depth = piece.depth;
     const side = floors.length === 1 || i === floors.length - 1 ? 1 : -1;
-    const x = side * (bassRadius + piece.diameter / 2 + 2);
-    const z = 1.5;
-    const bottom = 1.2;
-    placeDrum(root, drum, x, bottom, z);
+    const x = side * (bassRadius + piece.diameter / 2 + 2.2);
+    const z = 1.6;
+    const bottom = 1.1;
+    placeDrum(root, tom, x, bottom, z);
     const shellR = piece.diameter / 2;
     for (let n = 0; n < 3; n++) {
-      const a = (n / 3) * Math.PI * 2 + 0.4;
+      const a = (n / 3) * Math.PI * 2 + 0.5;
       const top = new THREE.Vector3(
-        x + Math.cos(a) * (shellR + 0.35),
-        bottom + piece.depth * 0.82,
-        z + Math.sin(a) * (shellR + 0.35),
+        x + Math.cos(a) * (shellR + 0.45),
+        bottom + piece.depth * 0.78,
+        z + Math.sin(a) * (shellR + 0.45),
       );
       const foot = new THREE.Vector3(
-        x + Math.cos(a) * (shellR + 3.4),
-        0.1,
-        z + Math.sin(a) * (shellR + 3.4),
+        x + Math.cos(a) * (shellR + 3.6),
+        0.12,
+        z + Math.sin(a) * (shellR + 3.6),
       );
-      const dir = foot.clone().sub(top);
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, dir.length(), 6), metal);
-      leg.quaternion.setFromUnitVectors(Y, dir.clone().normalize());
-      leg.position.copy(top).add(dir.multiplyScalar(0.5));
-      leg.castShadow = true;
+      const length = top.distanceTo(foot);
+      const leg = makeLeg(metal, length);
+      leg.userData.length = length;
+      orient(leg, top, foot);
       root.add(leg);
+      const bracket = makeFloorBracket(metal);
+      bracket.position.copy(top);
+      bracket.lookAt(x, top.y, z);
+      root.add(bracket);
     }
   });
 
   if (snare) {
-    const drum = makeDrum(snare, build);
-    drum.userData.depth = snare.depth;
+    const snareDrum = makeDrum(snare, build);
+    snareDrum.userData.depth = snare.depth;
     const sx = -(bassRadius + 2);
     const sz = bassRadius + 8;
-    const stand = tripod(14, 7, metal);
+    const stand = makeStand(15, 7.2, metal);
     stand.position.set(sx, 0, sz);
     root.add(stand);
-    const basket = new THREE.Mesh(new THREE.TorusGeometry(snare.diameter / 2 + 0.35, 0.07, 6, 20), metal);
-    basket.rotation.x = Math.PI / 2;
-    basket.position.set(sx, 14, sz);
-    root.add(basket);
-    drum.position.set(sx, 14 + snare.depth / 2, sz);
-    root.add(drum);
+    snareDrum.position.set(sx, 15.15 + snare.depth / 2, sz);
+    root.add(snareDrum);
   }
 
-  placeCymbals(root, build.cymbals, build.hardware, bassRadius + 7);
+  placeCymbals(root, build.cymbals, build.hardware, bassRadius + 7, build.cymbal || "traditional");
   return root;
 }
